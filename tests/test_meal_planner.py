@@ -1,11 +1,14 @@
 import json
 from pathlib import Path
+from urllib.request import Request as URLRequest
 
 import pytest
 
 from nutrition_engine.meal_planner import (
+    InvalidPlannerResponse,
     MealPlanRequest,
     MealPlanningAgent,
+    OllamaBackend,
     WeeklyMealPlanRequest,
     deterministic_plan,
     filter_recipes,
@@ -73,6 +76,64 @@ def test_backend_can_select_only_from_guardrailed_candidates():
     assert [item["recipe_id"] for item in result.recipes] == ["safe"]
 
 
+def test_ollama_backend_sends_candidate_details_and_reads_json(monkeypatch):
+    observed = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self):
+            return json.dumps({
+                "response": json.dumps({"recipe_ids": ["safe"]})
+            }).encode()
+
+    def fake_urlopen(request, timeout):
+        observed["request"] = request
+        observed["timeout"] = timeout
+        return FakeResponse()
+
+    monkeypatch.setattr("nutrition_engine.meal_planner.urlopen", fake_urlopen)
+    candidate = {
+        **recipe("safe", "Tofu Bowl", ["tofu"]),
+        "cuisine": "Indian",
+        "diet_tags": ["vegetarian"],
+    }
+
+    selected = OllamaBackend(timeout_seconds=12).choose_recipe_ids(
+        MealPlanRequest(restrictions=("vegetarian",), meal_type="lunch"),
+        [candidate],
+    )
+
+    payload = json.loads(observed["request"].data)
+    assert isinstance(observed["request"], URLRequest)
+    assert observed["timeout"] == 12
+    assert payload["format"] == "json"
+    assert '"name": "Tofu Bowl"' in payload["prompt"]
+    assert '"ingredients": ["tofu"]' in payload["prompt"]
+    assert selected == ["safe"]
+
+
+def test_ollama_backend_rejects_malformed_response_envelope(monkeypatch):
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self):
+            return b"[]"
+
+    monkeypatch.setattr("nutrition_engine.meal_planner.urlopen", lambda *_args, **_kwargs: FakeResponse())
+
+    with pytest.raises(InvalidPlannerResponse, match="response envelope"):
+        OllamaBackend().choose_recipe_ids(MealPlanRequest(), [recipe("safe", "Safe", ["tofu"])])
+
+
 class InvalidBackend:
     def choose_recipe_ids(self, request, candidates):
         return ["not-in-candidates"]
@@ -123,9 +184,11 @@ def test_weekly_agent_scales_servings_calculates_macros_and_avoids_recent_ingred
     assert result.days[0]["meals"][0]["recipe"]["ingredients"][0]["quantity"] == 200
     first_day_ingredients = {
         item["name"] for meal in result.days[0]["meals"] for item in meal["recipe"]["ingredients"]
+        if item["name"] != "oil"
     }
     second_day_ingredients = {
         item["name"] for meal in result.days[1]["meals"] for item in meal["recipe"]["ingredients"]
+        if item["name"] != "oil"
     }
     assert first_day_ingredients.isdisjoint(second_day_ingredients)
 
@@ -159,7 +222,7 @@ def test_weekly_agent_leaves_slot_empty_when_repeat_window_blocks_only_recipe():
 def test_weekly_agent_finds_compatible_meal_combination_before_leaving_slot_empty():
     recipes = [
         recipe("breakfast-oil", "Breakfast with oil", ["oil"], "breakfast"),
-        recipe("breakfast-egg", "Breakfast with egg", ["egg"], "breakfast"),
+        recipe("breakfast-rice", "Breakfast with rice", ["rice"], "breakfast"),
         recipe("lunch-oil", "Lunch with oil", ["oil"], "lunch"),
     ]
 
@@ -174,6 +237,54 @@ def test_weekly_agent_finds_compatible_meal_combination_before_leaving_slot_empt
 
     assert result.days[0]["unfilled_meals"] == []
     assert [meal["recipe"]["recipe_id"] for meal in result.days[0]["meals"]] == [
-        "breakfast-egg",
+        "breakfast-oil",
         "lunch-oil",
     ]
+
+
+def test_weekly_agent_can_repeat_cooking_oil_but_not_main_ingredients():
+    recipes = [
+        recipe("lunch-tofu", "Tofu lunch", ["tofu", "oil"], "lunch"),
+        recipe("lunch-beans", "Bean lunch", ["beans", "oil"], "lunch"),
+    ]
+
+    result = MealPlanningAgent(recipes).plan_week(
+        WeeklyMealPlanRequest(
+            days=2,
+            meal_types=("lunch",),
+            target_protein_g_per_day=None,
+            max_calories_per_day=None,
+        )
+    )
+
+    assert [day["meals"][0]["recipe"]["recipe_id"] for day in result.days] == [
+        "lunch-tofu",
+        "lunch-beans",
+    ]
+
+
+def test_weekly_agent_calls_backend_once_per_meal_type():
+    class CountingBackend:
+        def __init__(self):
+            self.calls = []
+
+        def choose_recipe_ids(self, request, candidates):
+            self.calls.append(request.meal_type)
+            return [candidate["recipe_id"] for candidate in candidates]
+
+    backend = CountingBackend()
+    recipes = [
+        recipe("breakfast-oats", "Oats", ["oats"], "breakfast"),
+        recipe("breakfast-eggs", "Eggs", ["egg"], "breakfast"),
+    ]
+
+    MealPlanningAgent(recipes, backend).plan_week(
+        WeeklyMealPlanRequest(
+            days=3,
+            meal_types=("breakfast",),
+            target_protein_g_per_day=None,
+            max_calories_per_day=None,
+        )
+    )
+
+    assert backend.calls == ["breakfast"]

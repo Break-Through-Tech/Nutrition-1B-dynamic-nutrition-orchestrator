@@ -34,7 +34,7 @@ request = WeeklyMealPlanRequest(
 plan = agent.plan_week(request).to_dict()
 ```
 
-`days=1` produces a single-day plan. `no_repeat_days=2` prohibits an ingredient from appearing in two adjacent planned days and also prevents duplicate ingredients between meals on the same day. Set it to `0` to disable ingredient-repeat checks. Protein is treated as a minimum; calories are treated as a maximum. Either target can be set to `None` to disable that check.
+`days=1` produces a single-day plan. `no_repeat_days=2` prohibits a food ingredient from appearing in two adjacent planned days and also prevents duplicate food ingredients between meals on the same day. Cooking oils are treated as pantry staples and do not trigger repeat exclusions. Set `no_repeat_days` to `0` to disable ingredient-repeat checks. Protein is treated as a minimum; calories are treated as a maximum. Either target can be set to `None` to disable that check.
 
 ## Planning Flow
 
@@ -75,7 +75,7 @@ The planner does not resolve recipe ingredients to USDA records itself. Its defa
 
 Ingredient repeat and exclusion checks currently compare normalized ingredient-name text, not semantic ingredient identities. Synonyms and variant names may therefore need canonicalization from the ingredient-matching pipeline before they can be treated as the same ingredient.
 
-The strict repeat window can leave requested meal slots empty when the recipe bank has no compatible combination. This occurs in the current vegetarian seed bank: all lunch candidates share oil with most breakfast candidates, so some adjacent days cannot fill both slots without violating the rule. The planner reports these unfilled slots rather than weakening the constraint; expanding or normalizing the recipe bank is needed for complete schedules.
+The repeat window can still leave requested meal slots empty when the recipe bank has no compatible combination of main ingredients. The seed bank currently has only four vegetarian breakfast recipes and four vegetarian lunch recipes, so expanding the bank is needed for more variety.
 
 ## Validation
 

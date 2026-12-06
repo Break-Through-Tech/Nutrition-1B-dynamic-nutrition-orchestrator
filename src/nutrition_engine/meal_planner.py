@@ -35,6 +35,17 @@ RESTRICTION_TERMS: dict[str, tuple[str, ...]] = {
     ),
 }
 
+REPEAT_EXEMPT_INGREDIENTS = {
+    "oil",
+    "canola oil",
+    "coconut oil",
+    "mustard oil",
+    "olive oil",
+    "sesame oil",
+    "sunflower oil",
+    "vegetable oil",
+}
+
 
 class PlannerBackend(Protocol):
     def choose_recipe_ids(
@@ -208,17 +219,36 @@ class OllamaBackend:
     def choose_recipe_ids(
         self, request: MealPlanRequest, candidates: Sequence[dict]
     ) -> list[str]:
-        candidate_ids = [recipe.get("recipe_id") for recipe in candidates]
-        # Send IDs rather than raw recipe text so the model ranks known records
-        # and cannot invent a recipe that bypasses restriction filtering.
+        candidate_details = [
+            {
+                "recipe_id": recipe.get("recipe_id"),
+                "name": recipe.get("name", "Unnamed recipe"),
+                "meal_type": recipe.get("meal_type", ""),
+                "cuisine": recipe.get("cuisine", ""),
+                "diet_tags": recipe.get("diet_tags", []),
+                "ingredients": [
+                    ingredient.get("name", "")
+                    for ingredient in recipe.get("ingredients", [])
+                ],
+            }
+            for recipe in candidates
+        ]
         prompt = (
-            "Choose recipes only from the candidate IDs below. Return JSON only "
-            "in the form {\"recipe_ids\":[...]} with no explanation.\n"
+            "Rank the candidate recipes for a meal planner. Return every "
+            "candidate recipe_id exactly once, best first, as JSON only in the "
+            "form {\"recipe_ids\":[...]}. Do not add or alter IDs. These "
+            "candidates have already passed dietary and ingredient filters. "
+            "Do not estimate nutrition; nutrition is calculated separately.\n"
             f"Restrictions: {list(request.restrictions)}\n"
             f"Meal type: {request.meal_type}\n"
-            f"Candidate IDs: {candidate_ids}"
+            f"Candidates: {json.dumps(candidate_details, ensure_ascii=False)}"
         )
-        payload = json.dumps({"model": self.model, "prompt": prompt, "stream": False}).encode()
+        payload = json.dumps({
+            "model": self.model,
+            "prompt": prompt,
+            "format": "json",
+            "stream": False,
+        }).encode()
         request_object = Request(
             self.endpoint,
             data=payload,
@@ -232,11 +262,14 @@ class OllamaBackend:
             raise ConnectionError("Ollama is unavailable.") from error
 
         # Ollama may wrap JSON in a Markdown fence despite the prompt.
-        response_text = response_payload.get("response", "").strip()
+        if not isinstance(response_payload, dict) or not isinstance(response_payload.get("response"), str):
+            raise InvalidPlannerResponse("Ollama returned an invalid response envelope.")
+        response_text = response_payload["response"].strip()
         response_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", response_text).strip()
         try:
-            selected = json.loads(response_text).get("recipe_ids")
-        except (AttributeError, TypeError, json.JSONDecodeError) as error:
+            result = json.loads(response_text)
+            selected = result.get("recipe_ids") if isinstance(result, dict) else None
+        except (TypeError, json.JSONDecodeError) as error:
             raise InvalidPlannerResponse("Ollama did not return valid recipe JSON.") from error
         if not isinstance(selected, list) or not all(isinstance(item, str) for item in selected):
             raise InvalidPlannerResponse("Ollama recipe_ids must be a list of strings.")
@@ -245,6 +278,15 @@ class OllamaBackend:
 
 def normalize_text(value: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", value.lower()).split())
+
+
+def _recipe_repeat_ingredients(recipe: dict) -> set[str]:
+    return {
+        name
+        for ingredient in recipe.get("ingredients", [])
+        if (name := normalize_text(ingredient.get("name", "")))
+        and name not in REPEAT_EXEMPT_INGREDIENTS
+    }
 
 
 def load_recipes(path: str | Path) -> list[dict]:
@@ -376,6 +418,7 @@ class MealPlanningAgent:
                 eligible_recipes.append(recipe)
 
         nutrition_cache: dict[int, dict] = {}
+        ranking_cache: dict[str, MealPlanResult] = {}
         ingredient_history: list[set[str]] = []
         planned_days: list[dict] = []
         warnings: list[str] = []
@@ -402,13 +445,16 @@ class MealPlanningAgent:
                     meal_options.append((meal_type, candidates, []))
                     continue
 
-                ranked = MealPlanningAgent(candidates, self.backend).plan(
-                    MealPlanRequest(
-                        restrictions=request.restrictions,
-                        meal_type=meal_type,
-                        max_recipes=len(candidates),
+                ranked = ranking_cache.get(meal_type)
+                if ranked is None:
+                    ranked = MealPlanningAgent(candidates, self.backend).plan(
+                        MealPlanRequest(
+                            restrictions=request.restrictions,
+                            meal_type=meal_type,
+                            max_recipes=len(candidates),
+                        )
                     )
-                )
+                    ranking_cache[meal_type] = ranked
                 sources.add(ranked.source)
                 day_warnings.extend(ranked.warnings)
                 ranked_ids = {recipe.get("recipe_id") for recipe in ranked.recipes}
@@ -418,11 +464,7 @@ class MealPlanningAgent:
 
                 choices: list[tuple[tuple[float, ...], dict, dict, set[str]]] = []
                 for index, recipe in enumerate(ordered_candidates):
-                    recipe_ingredients = {
-                        normalize_text(ingredient.get("name", ""))
-                        for ingredient in recipe.get("ingredients", [])
-                        if normalize_text(ingredient.get("name", ""))
-                    }
+                    recipe_ingredients = _recipe_repeat_ingredients(recipe)
                     if request.no_repeat_days and recipe_ingredients & recent_ingredients:
                         continue
                     nutrition = nutrition_cache.setdefault(
