@@ -246,3 +246,27 @@ We want to thank our Challenge Advisor, Sakshi, for the opportunity to work on t
 
 - Challenge Advisor: FNU Sakshi, sakshi.lindner@gmail.com
 - AI Studio Coach: Sai Duddu
+
+---
+
+## 🥗 Run the Streamlit UI
+
+From the repository root, install the project dependencies:
+
+```powershell
+py -m pip install -r requirements.txt
+```
+
+Start the Streamlit application:
+
+```powershell
+py -m streamlit run app.py
+```
+
+Open the local URL printed in the terminal, usually:
+
+```text
+http://localhost:8501
+```
+
+Use the sidebar to select dietary restrictions, meal types, servings, nutrition targets, and ingredient exclusions, then select **Generate Meal Plan** to view the 7-day meal plan and macro verification results.
