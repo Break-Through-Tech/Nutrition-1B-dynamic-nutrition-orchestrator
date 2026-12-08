@@ -414,6 +414,11 @@ st.markdown(
         border: 2px solid var(--burgundy) !important;
     }
 
+    [data-testid="stAlertSuccess"] *,
+    [data-testid="stAlertWarning"] * {
+        border-color: var(--burgundy);
+    }
+
     [data-testid="stAlertSuccess"] > div,
     [data-testid="stAlertSuccess"] > div > div,
     [data-testid="stAlertWarning"] > div,
