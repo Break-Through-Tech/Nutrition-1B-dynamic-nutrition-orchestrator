@@ -16,6 +16,11 @@ from typing import Any, Sequence
 import httpx
 from pydantic import BaseModel, Field
 
+try:
+    from nutrition_engine.config import get_api_key
+except ModuleNotFoundError:
+    from src.nutrition_engine.config import get_api_key
+
 # This is the base address shared by USDA FoodData Central API requests.
 FDC_BASE_URL = "https://api.nal.usda.gov/fdc/v1"
 
@@ -50,7 +55,7 @@ class USDAClient:
     def __init__(self, api_key: str | None = None) -> None:
         # Prefer a key passed directly, otherwise read it from the environment.
         # Keeping the key outside the source code prevents accidentally sharing it.
-        self.api_key = api_key or os.getenv("USDA_API_KEY")
+        self.api_key = api_key or get_api_key(required=False) or os.getenv("USDA_API_KEY")
         if not self.api_key: # Stop early with a clear message if no key was provided.
             raise ValueError("Provide an API key or set USDA_API_KEY") 
         self._client: httpx.AsyncClient | None = None # The HTTP client is created when the async context starts.
@@ -128,18 +133,25 @@ def _nutrient_amounts(food: dict[str, Any]) -> NutrientsPer100g:
         "carbs_g": Decimal("0"),
         "fat_g": Decimal("0"),
     }
-    # These are USDA's IDs for energy, protein, carbohydrates, and fat.
-    nutrient_ids = {1008: "calories", 1003: "protein_g", 1005: "carbs_g", 1004: "fat_g"}
+    # USDA uses these energy IDs across data types; prefer the general value.
+    nutrient_ids = {1003: "protein_g", 1005: "carbs_g", 1004: "fat_g"}
+    energy_priority = {1008: 3, 2047: 2, 2048: 1}
+    selected_energy_priority = 0
 
     # Check each nutrient returned by USDA and keep only the four we use.
     for nutrient in food.get("foodNutrients", []):
-        key = nutrient_ids.get(nutrient.get("nutrientId"))
+        nutrient_id = nutrient.get("nutrientId")
+        key = "calories" if nutrient_id in energy_priority else nutrient_ids.get(nutrient_id)
         if key is None: # Ignore nutrients such as sodium because this file does not need them.
+            continue
+        if key == "calories" and energy_priority[nutrient_id] <= selected_energy_priority:
             continue
         try: # Convert the API value to Decimal for consistent numeric handling.
             values[key] = Decimal(str(nutrient.get("value", 0)))
         except (InvalidOperation, TypeError): # Do not silently accept malformed nutrient data.
             raise ValueError(f"USDA returned an invalid value for {key}") from None
+        if key == "calories":
+            selected_energy_priority = energy_priority[nutrient_id]
 
     # Pydantic checks that all values are valid, non-negative nutrient numbers.
     return NutrientsPer100g(**values)

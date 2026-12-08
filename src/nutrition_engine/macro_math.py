@@ -21,10 +21,13 @@ class MacroTotals:
     protein_g: float
     carbs_g: float
     fat_g: float
+    source_fdc_id: int | None = None
+    source_data_type: str | None = None
+    source_description: str | None = None
 
     def to_dict(self) -> dict[str, float | str]:
         # Keep calculation results serializable for APIs, logs, and agent tools.
-        return {
+        result = {
             "ingredient": self.ingredient,
             "quantity_g": self.quantity_g,
             "calories": self.calories,
@@ -32,6 +35,11 @@ class MacroTotals:
             "carbs_g": self.carbs_g,
             "fat_g": self.fat_g,
         }
+        if self.source_fdc_id is not None:
+            result["source_fdc_id"] = self.source_fdc_id
+            result["source_data_type"] = self.source_data_type
+            result["source_description"] = self.source_description
+        return result
 
 
 def normalize_ingredient_name(name: str) -> str:

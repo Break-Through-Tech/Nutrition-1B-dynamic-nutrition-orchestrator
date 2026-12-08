@@ -142,6 +142,8 @@ def _recipe_nutrition(
     unresolved: list[str] = []
     totals = {"calories": 0.0, "protein_g": 0.0, "carbs_g": 0.0, "fat_g": 0.0}
     ingredients = recipe.get("ingredients", [])
+    calculated_ingredients = 0
+    usda_sources: list[dict] = []
     try:
         recipe_servings = float(recipe.get("servings", 1))
         if recipe_servings <= 0:
@@ -165,7 +167,14 @@ def _recipe_nutrition(
             unresolved.append(name)
             continue
         try:
-            macros = macro_calculator(name, float(quantity) * scale)
+            quantity_g = float(quantity)
+        except (TypeError, ValueError):
+            unresolved.append(name)
+            continue
+        if quantity_g == 0:
+            continue
+        try:
+            macros = macro_calculator(name, quantity_g * scale)
         except (IngredientNotFoundError, InvalidQuantityError, KeyError, TypeError, ValueError):
             unresolved.append(name)
             continue
@@ -173,15 +182,25 @@ def _recipe_nutrition(
         totals["protein_g"] += macros.protein_g
         totals["carbs_g"] += macros.carbs_g
         totals["fat_g"] += macros.fat_g
+        calculated_ingredients += 1
+        if macros.source_fdc_id is not None:
+            usda_sources.append({
+                "ingredient": name,
+                "fdc_id": macros.source_fdc_id,
+                "data_type": macros.source_data_type,
+                "description": macros.source_description,
+            })
 
     complete = not unresolved
+    has_totals = complete or calculated_ingredients > 0
     return {
         "complete": complete,
-        "calories": round(totals["calories"], 2) if complete else None,
-        "protein_g": round(totals["protein_g"], 2) if complete else None,
-        "carbs_g": round(totals["carbs_g"], 2) if complete else None,
-        "fat_g": round(totals["fat_g"], 2) if complete else None,
+        "calories": round(totals["calories"], 2) if has_totals else None,
+        "protein_g": round(totals["protein_g"], 2) if has_totals else None,
+        "carbs_g": round(totals["carbs_g"], 2) if has_totals else None,
+        "fat_g": round(totals["fat_g"], 2) if has_totals else None,
         "unresolved_ingredients": sorted(set(unresolved)),
+        "usda_sources": usda_sources,
     }
 
 
@@ -496,20 +515,24 @@ class MealPlanningAgent:
                 complete_choices = [choice for choice in selected if choice[2]["complete"]]
                 all_slots_filled = len(selected) == len(request.meal_types)
                 all_macros_complete = all_slots_filled and len(complete_choices) == len(selected)
-                calories = sum(choice[2]["calories"] for choice in complete_choices)
-                protein = sum(choice[2]["protein_g"] for choice in complete_choices)
+                calories = sum(
+                    choice[2]["calories"] or 0.0 for choice in selected
+                )
+                protein = sum(
+                    choice[2]["protein_g"] or 0.0 for choice in selected
+                )
                 checks = []
                 if request.target_protein_g_per_day is not None:
                     checks.append(protein >= request.target_protein_g_per_day)
                 if request.max_calories_per_day is not None:
                     checks.append(calories <= request.max_calories_per_day)
-                targets_met = all(checks) if checks and all_macros_complete else False
+                targets_met = all(checks) if checks and all_macros_complete else None
                 calorie_excess = max(0.0, calories - request.max_calories_per_day) if request.max_calories_per_day is not None else 0.0
                 rank_preference = tuple(choice[0][-1] if choice is not None else -1_000_000.0 for choice in combo)
                 score = (
                     len(selected),
                     len(complete_choices),
-                    float(targets_met),
+                    float(targets_met is True),
                     -calorie_excess,
                     rank_preference,
                 )
@@ -536,13 +559,16 @@ class MealPlanningAgent:
                     "recipe": _recipe_for_servings(chosen_recipe, request.servings),
                     "nutrition": nutrition,
                 })
-                if nutrition["complete"]:
+                if nutrition["calories"] is not None:
                     day_calories += nutrition["calories"]
                     day_protein += nutrition["protein_g"]
-                else:
+                if not nutrition["complete"]:
                     day_complete = False
                     unresolved = ", ".join(nutrition["unresolved_ingredients"])
-                    day_warnings.append(f"{chosen_recipe.get('name', 'Recipe')}: macros unavailable for {unresolved}.")
+                    day_warnings.append(
+                        f"{chosen_recipe.get('name', 'Recipe')}: partial USDA macros; "
+                        f"unresolved ingredients excluded: {unresolved}."
+                    )
 
             totals_complete = day_complete and len(day_meals) == len(request.meal_types)
             targets_met = None
@@ -556,7 +582,19 @@ class MealPlanningAgent:
                 if targets_met is False:
                     day_warnings.append("Daily nutrition targets were not met.")
             else:
-                day_warnings.append("Daily macro totals and target compliance cannot be verified.")
+                day_warnings.append(
+                    "Daily nutrition targets cannot be verified from incomplete USDA data."
+                )
+
+            day_has_totals = any(
+                meal["nutrition"]["calories"] is not None for meal in day_meals
+            )
+            day_has_carbs = any(
+                meal["nutrition"]["carbs_g"] is not None for meal in day_meals
+            )
+            day_has_fat = any(
+                meal["nutrition"]["fat_g"] is not None for meal in day_meals
+            )
 
             planned_days.append({
                 "day": day_number,
@@ -564,10 +602,10 @@ class MealPlanningAgent:
                 "unfilled_meals": unfilled_meals,
                 "nutrition": {
                     "complete": totals_complete,
-                    "calories": round(day_calories, 2) if totals_complete else None,
-                    "protein_g": round(day_protein, 2) if totals_complete else None,
-                    "carbs_g": round(sum(meal["nutrition"]["carbs_g"] for meal in day_meals), 2) if totals_complete else None,
-                    "fat_g": round(sum(meal["nutrition"]["fat_g"] for meal in day_meals), 2) if totals_complete else None,
+                    "calories": round(day_calories, 2) if day_has_totals else None,
+                    "protein_g": round(day_protein, 2) if day_has_totals else None,
+                    "carbs_g": round(sum(meal["nutrition"]["carbs_g"] or 0.0 for meal in day_meals), 2) if day_has_carbs else None,
+                    "fat_g": round(sum(meal["nutrition"]["fat_g"] or 0.0 for meal in day_meals), 2) if day_has_fat else None,
                     "targets_met": targets_met,
                 },
                 "warnings": day_warnings,
@@ -578,12 +616,21 @@ class MealPlanningAgent:
                 ingredient_history = ingredient_history[-(request.no_repeat_days - 1):]
 
         weekly_complete = all(day["nutrition"]["complete"] for day in planned_days)
+        weekly_has_totals = any(
+            day["nutrition"]["calories"] is not None for day in planned_days
+        )
+        weekly_has_carbs = any(
+            day["nutrition"]["carbs_g"] is not None for day in planned_days
+        )
+        weekly_has_fat = any(
+            day["nutrition"]["fat_g"] is not None for day in planned_days
+        )
         weekly_totals = {
             "complete": weekly_complete,
-            "calories": round(sum(day["nutrition"]["calories"] for day in planned_days), 2) if weekly_complete else None,
-            "protein_g": round(sum(day["nutrition"]["protein_g"] for day in planned_days), 2) if weekly_complete else None,
-            "carbs_g": round(sum(day["nutrition"]["carbs_g"] for day in planned_days), 2) if weekly_complete else None,
-            "fat_g": round(sum(day["nutrition"]["fat_g"] for day in planned_days), 2) if weekly_complete else None,
+            "calories": round(sum(day["nutrition"]["calories"] or 0.0 for day in planned_days), 2) if weekly_has_totals else None,
+            "protein_g": round(sum(day["nutrition"]["protein_g"] or 0.0 for day in planned_days), 2) if weekly_has_totals else None,
+            "carbs_g": round(sum(day["nutrition"]["carbs_g"] or 0.0 for day in planned_days), 2) if weekly_has_carbs else None,
+            "fat_g": round(sum(day["nutrition"]["fat_g"] or 0.0 for day in planned_days), 2) if weekly_has_fat else None,
         }
         if "llm" in sources and len(sources) == 1:
             source = "llm"

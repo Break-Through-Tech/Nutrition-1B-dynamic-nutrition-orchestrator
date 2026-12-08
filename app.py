@@ -1,3 +1,4 @@
+import asyncio
 import json
 import sys
 from pathlib import Path
@@ -16,6 +17,11 @@ from nutrition_engine import (
     MealPlanningAgent,
     OllamaBackend,
     WeeklyMealPlanRequest,
+)
+from nutrition_engine.usda_macro import (
+    USDAIngredientCalculator,
+    fetch_usda_candidates,
+    usda_queries_for_recipes,
 )
 
 
@@ -37,6 +43,11 @@ st.set_page_config(
 
 
 st.logo(LOGO_PATH, size="large")
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def load_usda_candidates(queries, cache_version):
+    return asyncio.run(fetch_usda_candidates(queries))
 
 
 
@@ -748,9 +759,33 @@ except ValueError as error:
 # --------------------------------------------------
 
 
+usda_queries = usda_queries_for_recipes(recipes, meal_types)
+try:
+    with st.spinner("Looking up ingredient nutrition in USDA FoodData Central..."):
+        usda_candidates, usda_lookup_failures = load_usda_candidates(
+            usda_queries,
+            cache_version=2,
+        )
+except Exception as error:
+    usda_candidates = {}
+    usda_lookup_failures = {"USDA": type(error).__name__}
+
+if usda_lookup_failures:
+    st.warning(
+        "Some USDA lookups failed. Those ingredients will be excluded from "
+        "partial macro totals and listed as unresolved."
+    )
+    with st.expander(f"USDA lookups to retry ({len(usda_lookup_failures)})"):
+        for query, reason in usda_lookup_failures.items():
+            st.caption(f"{query}: {reason}")
+
+macro_calculator = USDAIngredientCalculator(usda_candidates)
+
+
 if use_ollama:
     agent = MealPlanningAgent(
         recipes,
+        macro_calculator=macro_calculator,
         backend=OllamaBackend(
             timeout_seconds=30.0,
         ),
@@ -758,7 +793,7 @@ if use_ollama:
 
 
 else:
-    agent = MealPlanningAgent(recipes)
+    agent = MealPlanningAgent(recipes, macro_calculator=macro_calculator)
 
 
 
@@ -780,6 +815,12 @@ st.subheader("Weekly Summary")
 
 
 totals = result.weekly_totals
+
+if not totals["complete"]:
+    st.warning(
+        "Partial USDA totals are shown where records were found. Unresolved "
+        "ingredients are excluded, so nutrition targets are not verified."
+    )
 
 
 weekly_columns = st.columns(4)
@@ -980,9 +1021,17 @@ for tab, day in zip(tabs, result.days):
 
 
                     st.warning(
-                        "Macro verification incomplete. "
-                        f"Unresolved: {unresolved}"
+                        "Partial USDA macro totals; unresolved ingredients are "
+                        f"excluded: {unresolved}"
                     )
+
+                if meal_nutrition["usda_sources"]:
+                    with st.expander("USDA nutrition records"):
+                        for source in meal_nutrition["usda_sources"]:
+                            st.caption(
+                                f"{source['ingredient']}: {source['description']} "
+                                f"({source['data_type']}, FDC {source['fdc_id']})"
+                            )
 
 
 

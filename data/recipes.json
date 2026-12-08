@@ -36,8 +36,8 @@
       },
       {
         "name": "mustard seeds",
-        "quantity": 0.25,
-        "unit": "tsp",
+        "quantity": 0.5,
+        "unit": "g",
         "quantity_text": null,
         "fdc_id": null,
         "notes": null
@@ -52,27 +52,27 @@
       },
       {
         "name": "green chili",
-        "quantity": null,
-        "unit": null,
-        "quantity_text": "to taste",
+        "quantity": 0.0,
+        "unit": "g",
+        "quantity_text": null,
         "fdc_id": null,
         "notes": null
       },
       {
         "name": "minced ginger",
-        "quantity": null,
-        "unit": null,
-        "quantity_text": "to taste",
+        "quantity": 0.0,
+        "unit": "g",
+        "quantity_text": null,
         "fdc_id": null,
         "notes": null
       },
       {
         "name": "oil",
-        "quantity": 1.0,
-        "unit": "tsp",
+        "quantity": 4.67,
+        "unit": "g",
         "quantity_text": null,
         "fdc_id": null,
-        "notes": null
+        "notes": "1 tsp converted using USDA vegetable oil portion weight (14 g per tbsp)."
       }
     ],
     "instructions": [
@@ -336,31 +336,39 @@
         "unit": "g",
         "quantity_text": null,
         "fdc_id": null,
-        "notes": null
+        "notes": "Weighed dry before cooking; USDA raw brown rice record."
       },
       {
-        "name": "onion-tomato gravy base",
-        "quantity": 3.0,
-        "unit": "tbsp",
+        "name": "onion",
+        "quantity": 15.0,
+        "unit": "g",
         "quantity_text": null,
         "fdc_id": null,
-        "notes": "or 1 onion + 2 tomatoes, pureed"
+        "notes": "Estimated portion of 3 tbsp gravy base (45 g total), split 1:2 by the recipe's onion-to-tomato note."
+      },
+      {
+        "name": "tomato",
+        "quantity": 30.0,
+        "unit": "g",
+        "quantity_text": null,
+        "fdc_id": null,
+        "notes": "Estimated portion of 3 tbsp gravy base (45 g total), split 1:2 by the recipe's onion-to-tomato note."
       },
       {
         "name": "garam masala",
-        "quantity": null,
-        "unit": null,
-        "quantity_text": "to taste",
+        "quantity": 0.0,
+        "unit": "g",
+        "quantity_text": null,
         "fdc_id": null,
         "notes": null
       },
       {
         "name": "oil",
-        "quantity": 1.0,
-        "unit": "tsp",
+        "quantity": 4.67,
+        "unit": "g",
         "quantity_text": null,
         "fdc_id": null,
-        "notes": null
+        "notes": "1 tsp converted using USDA vegetable oil portion weight (14 g per tbsp)."
       }
     ],
     "instructions": [
@@ -699,43 +707,43 @@
       },
       {
         "name": "cucumber, chopped",
-        "quantity": 0.5,
-        "unit": "piece",
+        "quantity": 100.0,
+        "unit": "g",
         "quantity_text": null,
         "fdc_id": null,
-        "notes": null
+        "notes": "Half of USDA's 200 g regular cucumber portion."
       },
       {
         "name": "tomato, chopped",
-        "quantity": 1.0,
-        "unit": "piece",
+        "quantity": 91.0,
+        "unit": "g",
         "quantity_text": null,
         "fdc_id": null,
-        "notes": "small"
+        "notes": "USDA portion weight for one small raw tomato."
       },
       {
         "name": "chaat masala",
-        "quantity": null,
-        "unit": null,
-        "quantity_text": "to taste",
+        "quantity": 0.0,
+        "unit": "g",
+        "quantity_text": null,
         "fdc_id": null,
         "notes": null
       },
       {
         "name": "lemon juice",
-        "quantity": null,
-        "unit": null,
-        "quantity_text": "to taste",
+        "quantity": 0.0,
+        "unit": "g",
+        "quantity_text": null,
         "fdc_id": null,
         "notes": null
       },
       {
         "name": "olive oil",
-        "quantity": 1.0,
-        "unit": "tsp",
+        "quantity": 4.67,
+        "unit": "g",
         "quantity_text": null,
         "fdc_id": null,
-        "notes": null
+        "notes": "1 tsp converted using USDA olive oil portion weight (14 g per tbsp)."
       }
     ],
     "instructions": [

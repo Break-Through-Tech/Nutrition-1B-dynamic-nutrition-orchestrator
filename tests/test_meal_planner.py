@@ -10,6 +10,7 @@ from nutrition_engine.meal_planner import (
     MealPlanningAgent,
     OllamaBackend,
     WeeklyMealPlanRequest,
+    _recipe_nutrition,
     deterministic_plan,
     filter_recipes,
     load_recipes,
@@ -204,6 +205,64 @@ def test_weekly_agent_marks_unresolved_macro_totals_unknown():
     assert result.days[0]["nutrition"]["protein_g"] is None
     assert result.days[0]["nutrition"]["targets_met"] is None
     assert "oats" in result.days[0]["meals"][0]["nutrition"]["unresolved_ingredients"]
+
+
+def test_unresolved_ingredient_keeps_known_partial_macro_values():
+    nutrition = _recipe_nutrition(
+        {
+            "servings": 1,
+            "ingredients": [
+                {"name": "tofu", "quantity": 100, "unit": "g"},
+                {"name": "unknown herb", "quantity": 2, "unit": "g"},
+            ],
+        },
+        1,
+        lambda name, quantity: __import__(
+            "nutrition_engine.macro_math", fromlist=["calculate_macros"]
+        ).calculate_macros(name, quantity),
+    )
+
+    assert nutrition["complete"] is False
+    assert nutrition["calories"] == 144.0
+    assert nutrition["protein_g"] == 17.3
+    assert nutrition["unresolved_ingredients"] == ["unknown herb"]
+
+
+def test_zero_gram_ingredients_are_omitted_from_macro_totals():
+    nutrition = _recipe_nutrition(
+        {
+            "servings": 1,
+            "ingredients": [
+                {"name": "untracked seasoning", "quantity": 0, "unit": "g"}
+            ],
+        },
+        1,
+        lambda *_args: pytest.fail("zero-gram ingredients must not be calculated"),
+    )
+
+    assert nutrition["complete"] is True
+    assert nutrition["calories"] == 0.0
+    assert nutrition["protein_g"] == 0.0
+    assert nutrition["carbs_g"] == 0.0
+    assert nutrition["fat_g"] == 0.0
+    assert nutrition["unresolved_ingredients"] == []
+
+
+def test_reported_recipe_to_taste_ingredients_are_zero_grams():
+    recipes = load_recipes(RECIPE_DATA)
+    expected = {
+        "protein-oats-upma": {"green chili", "minced ginger"},
+        "soya-chunks-matar-curry-brown-rice": {"garam masala"},
+        "black-chana-chaat-sprouts": {"chaat masala", "lemon juice"},
+    }
+
+    for recipe_data in recipes:
+        ingredients = {item["name"]: item for item in recipe_data["ingredients"]}
+        for ingredient_name in expected.get(recipe_data["recipe_id"], set()):
+            ingredient = ingredients[ingredient_name]
+            assert ingredient["quantity"] == 0.0
+            assert ingredient["unit"] == "g"
+            assert ingredient["quantity_text"] is None
 
 
 def test_weekly_agent_leaves_slot_empty_when_repeat_window_blocks_only_recipe():
