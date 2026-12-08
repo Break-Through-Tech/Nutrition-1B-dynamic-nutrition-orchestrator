@@ -56,6 +56,7 @@ st.markdown(
         --burgundy-light: #C87F90;
         --light-blue: #C8D9F0;
         --cream: #F1F0EE;
+        --peach: #FEC097;
     }
 
 
@@ -118,13 +119,13 @@ st.markdown(
     }
 
     span[data-baseweb="tag"] {
-        background-color: var(--burgundy) !important;
-        color: var(--white) !important;
+        background-color: var(--light-blue) !important;
+        color: var(--black) !important;
     }
 
     [data-baseweb="popover"] li:hover,
     [data-baseweb="menu"] li:hover {
-        background-color: var(--burgundy-light) !important;
+        background-color: var(--light-blue) !important;
         color: var(--black) !important;
     }
 
@@ -152,6 +153,14 @@ st.markdown(
 
     [data-testid="stSidebar"] [data-baseweb="select"] * {
         color: var(--black);
+    }
+
+    [data-testid="stSidebar"] [data-baseweb="select"] svg,
+    [data-testid="stSidebar"] [data-baseweb="select"] button[aria-label*="Clear"] svg,
+    [data-testid="stSidebar"] [data-baseweb="select"] button[aria-label*="clear"] svg {
+        color: var(--burgundy);
+        fill: var(--burgundy);
+        stroke: var(--burgundy);
     }
 
 
@@ -203,6 +212,13 @@ st.markdown(
         color: var(--white);
     }
 
+    .stButton > button[kind="primary"]:hover,
+    .stButton > button[kind="primary"]:hover *,
+    .stDownloadButton > button:hover,
+    .stDownloadButton > button:hover * {
+        color: var(--white) !important;
+    }
+
     .stDownloadButton > button:hover,
     .stDownloadButton > button:hover * {
         color: var(--white) !important;
@@ -226,26 +242,47 @@ st.markdown(
 
     .stButton > button[kind="secondary"]:hover {
         background-color: var(--burgundy-light);
-        color: var(--black);
+        color: var(--white);
         border-color: var(--black);
+    }
+
+    .stButton > button[kind="secondary"]:hover,
+    .stButton > button[kind="secondary"]:hover * {
+        color: var(--white) !important;
     }
 
 
     [data-testid="stSidebar"] .stButton > button {
-        background-color: var(--white);
-        color: var(--black);
-        border: 2px solid var(--white);
+        background-color: var(--burgundy);
+        color: var(--white);
+        border: 2px solid var(--burgundy);
         border-radius: 10px;
         font-weight: 700;
         min-height: 44px;
     }
 
 
-    [data-testid="stSidebar"] .stButton > button:hover,
-    [data-testid="stSidebar"] .stButton > button:active {
+    [data-testid="stSidebar"] .stButton > button,
+    [data-testid="stSidebar"] .stButton > button * {
+        color: var(--white) !important;
+    }
+
+
+    [data-testid="stSidebar"] .stButton > button:hover {
         background-color: var(--burgundy-light);
-        color: var(--black);
+        color: var(--white);
         border-color: var(--black);
+    }
+
+    [data-testid="stSidebar"] .stButton > button:hover,
+    [data-testid="stSidebar"] .stButton > button:hover * {
+        color: var(--white) !important;
+    }
+
+    [data-testid="stSidebar"] .stButton > button:active {
+        background-color: var(--burgundy);
+        color: var(--white);
+        border-color: var(--burgundy);
     }
 
 
@@ -303,7 +340,7 @@ st.markdown(
 
 
     [data-testid="stExpander"] summary:hover {
-        background-color: var(--burgundy-light);
+        background-color: var(--light-blue);
     }
 
 
@@ -371,6 +408,19 @@ st.markdown(
         fill: var(--black) !important;
     }
 
+    [data-testid="stAlertSuccess"],
+    [data-testid="stAlertWarning"] {
+        background-color: var(--peach) !important;
+        border: 2px solid var(--burgundy) !important;
+    }
+
+    [data-testid="stAlertSuccess"] > div,
+    [data-testid="stAlertSuccess"] > div > div,
+    [data-testid="stAlertWarning"] > div,
+    [data-testid="stAlertWarning"] > div > div {
+        background-color: var(--peach) !important;
+    }
+
 
     /* ---------------- LINKS ---------------- */
 
@@ -384,7 +434,7 @@ st.markdown(
 
     a:hover,
     .stMarkdown a:hover {
-        color: var(--burgundy-light);
+        color: var(--burgundy);
     }
 
 
@@ -412,14 +462,14 @@ st.markdown(
 
     ::-webkit-scrollbar-thumb {
         background: var(--cream);
-        border: 2px solid var(--black);
+        border: none;
         border-radius: 8px;
     }
 
 
     ::-webkit-scrollbar-thumb:hover {
         background: var(--cream);
-        border-color: var(--burgundy);
+        border: none;
     }
 
 
